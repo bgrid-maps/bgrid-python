@@ -1,0 +1,19 @@
+# BGrid Python Library Requirements
+# No external dependencies required for basic functionality
+# The library uses only Python standard library
+
+# Optional: For downloading BIP39 word lists from GitHub
+# urllib3>=1.26.0
+
+# Optional: For advanced geographic calculations
+# geopy>=2.3.0
+# shapely>=2.0.0
+
+# Optional: For data visualization
+# folium>=0.14.0
+# matplotlib>=3.5.0
+
+# Development dependencies
+# pytest>=7.0.0
+# black>=22.0.0
+# mypy>=0.991
