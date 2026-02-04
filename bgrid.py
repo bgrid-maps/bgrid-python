@@ -10,11 +10,13 @@ License: MIT
 
 import json
 import math
-from typing import List, Tuple, Dict, Optional, Union
+from typing import List, Tuple, Dict, Optional, Union, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-import urllib.request
 from enum import Enum
+
+VERSION = "0.1.0"
+SUPPORTED_LANGS = ["en", "es", "fr", "pt", "zh"]
 
 
 class Language(Enum):
@@ -24,10 +26,78 @@ class Language(Enum):
     FRENCH = 'fr'
     PORTUGUESE = 'pt'
     CHINESE = 'zh'
-    ITALIAN = 'it'
-    JAPANESE = 'ja'
-    KOREAN = 'ko'
-    CZECH = 'cs'
+    
+
+def _divisors_for_level(level: int) -> Tuple[int, int]:
+    if level % 2 == 1:
+        return 64, 32
+    return 32, 64
+
+
+def is_supported_language(lang_code: str) -> bool:
+    return lang_code in SUPPORTED_LANGS
+
+
+def _default_bip39_dir() -> Path:
+    return Path(__file__).resolve().parent / "bip39-wordlist"
+
+
+def load_language(lang_code: str, base_path: Optional[Union[str, Path]] = None) -> List[str]:
+    if not is_supported_language(lang_code):
+        raise ValueError(f"Unsupported language: {lang_code}")
+    base = Path(base_path) if base_path else _default_bip39_dir()
+    json_file = base / f"bip39-{lang_code}.json"
+    if not json_file.exists():
+        raise FileNotFoundError(f"BIP39 wordlist not found: {json_file}")
+    with open(json_file, "r", encoding="utf-8") as f:
+        words = json.load(f)
+    if not isinstance(words, list) or len(words) != 2048:
+        raise ValueError(f"Invalid wordlist for {lang_code}: expected 2048 words")
+    return words
+
+
+def load_languages(langs: Optional[Iterable[str]] = None,
+                   base_path: Optional[Union[str, Path]] = None) -> Dict[str, List[str]]:
+    if langs is None:
+        langs = SUPPORTED_LANGS
+    result: Dict[str, List[str]] = {}
+    for lang_code in langs:
+        try:
+            result[lang_code] = load_language(lang_code, base_path)
+        except Exception:
+            continue
+    return result
+
+
+def number_to_word(number: int, words: List[str]) -> Optional[str]:
+    if not isinstance(words, list) or len(words) != 2048:
+        return None
+    if not isinstance(number, int) or number < 1 or number > 2048:
+        return None
+    return words[number - 1]
+
+
+def word_to_number(word: str, words: List[str]) -> Optional[int]:
+    if not isinstance(words, list) or len(words) != 2048:
+        return None
+    if not word:
+        return None
+    try:
+        idx = words.index(str(word).lower())
+    except ValueError:
+        return None
+    return idx + 1
+
+
+def grid_to_display(grid_array: List[int], mode: str = "numbers",
+                    words: Optional[List[str]] = None) -> str:
+    if not isinstance(grid_array, list):
+        return ""
+    if mode == "words":
+        if not isinstance(words, list):
+            raise ValueError("words array required for words mode")
+        return ",".join(number_to_word(n, words) or "" for n in grid_array)
+    return ",".join(str(n) for n in grid_array)
 
 
 @dataclass
@@ -65,8 +135,8 @@ class BGrid:
     with 2048 parcels per level, compatible with BIP39 word lists.
     """
     
-    def __init__(self, load_languages: Optional[List[Language]] = None, 
-                 bip39_dir: Optional[str] = None):
+    def __init__(self, load_languages: Optional[List[Language]] = None,
+                 bip39_dir: Optional[Union[str, Path]] = None):
         """
         Initialize BGrid system
         
@@ -76,7 +146,7 @@ class BGrid:
         """
         self.max_level = 4
         self.bip39_words: Dict[str, List[str]] = {}
-        self.bip39_dir = Path(bip39_dir) if bip39_dir else Path.cwd()
+        self.bip39_dir = Path(bip39_dir) if bip39_dir else _default_bip39_dir()
         
         # Load requested languages
         if load_languages is None:
@@ -97,31 +167,10 @@ class BGrid:
         """
         lang_code = language.value
         
-        # Try to load from local file first
-        json_file = self.bip39_dir / f"bip39-{lang_code}.json"
-        
         try:
-            if json_file.exists():
-                with open(json_file, 'r', encoding='utf-8') as f:
-                    words = json.load(f)
-            else:
-                # Try to download from GitHub (Bitcoin BIPs repository)
-                url = f"https://raw.githubusercontent.com/bgrid/bips/master/bip-0039/{language.name.lower()}.txt"
-                try:
-                    with urllib.request.urlopen(url) as response:
-                        text = response.read().decode('utf-8')
-                        words = text.strip().split('\n')
-                except:
-                    print(f"Warning: Could not load BIP39 words for {language.name}")
-                    return False
-            
-            if len(words) != 2048:
-                print(f"Warning: Invalid word count for {language.name}: {len(words)} (expected 2048)")
-                return False
-            
+            words = load_language(lang_code, self.bip39_dir)
             self.bip39_words[lang_code] = words
             return True
-            
         except Exception as e:
             print(f"Error loading language {language.name}: {e}")
             return False
@@ -157,13 +206,7 @@ class BGrid:
         indices = []
         
         for i in range(1, level + 1):
-            # Odd levels: 64×32, Even levels: 32×64
-            if i % 2 == 1:
-                divisor_lon = 64
-                divisor_lat = 32
-            else:
-                divisor_lon = 32
-                divisor_lat = 64
+            divisor_lon, divisor_lat = _divisors_for_level(i)
             
             # Calculate column and row
             col = int(x * divisor_lon)
@@ -218,13 +261,7 @@ class BGrid:
             idx = index - 1
             level = i + 1
             
-            # Determine grid dimensions for this level
-            if level % 2 == 1:
-                divisor_lon = 64
-                divisor_lat = 32
-            else:
-                divisor_lon = 32
-                divisor_lat = 64
+            divisor_lon, divisor_lat = _divisors_for_level(level)
             
             # Calculate column and row
             col = idx % divisor_lon
@@ -367,6 +404,45 @@ class BGrid:
             area /= 2048  # Each level divides into 2048 cells
         
         return area
+
+
+# JS-style helpers for parity with bgrid-js
+def coords_to_bgrid(lat: float, lon: float, levels: int) -> List[int]:
+    bgrid = BGrid(load_languages=[])
+    return bgrid.dd_to_bgrid(lat, lon, levels).indices
+
+
+def bgrid_to_cell(bgrid_array: List[int]) -> Dict[str, Union[float, Tuple[Tuple[float, float], Tuple[float, float]]]]:
+    if not isinstance(bgrid_array, list):
+        raise ValueError("bgrid_array must be a list")
+    bgrid = BGrid(load_languages=[])
+    result = bgrid.bgrid_to_dd(bgrid_array)
+    return {
+        "lat": result["center"][0],
+        "lon": result["center"][1],
+        "bounds": result["bounds"],
+    }
+
+
+def get_grid_cells(level: int, parent_grid: Optional[List[int]] = None, max_level: int = 4) -> List[Dict]:
+    if parent_grid is None:
+        parent_grid = []
+    cells: List[Dict] = []
+    if level > max_level:
+        return cells
+    divisor_lon, divisor_lat = _divisors_for_level(level)
+    total = divisor_lon * divisor_lat
+    bgrid = BGrid(load_languages=[])
+    for i in range(1, total + 1):
+        grid = [*parent_grid, i]
+        cell = bgrid.bgrid_to_dd(grid)
+        cells.append({
+            "index": i,
+            "grid": grid,
+            "center": {"lat": cell["center"][0], "lon": cell["center"][1]},
+            "bounds": cell["bounds"],
+        })
+    return cells
 
 
 # Convenience functions

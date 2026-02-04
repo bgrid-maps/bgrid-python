@@ -18,7 +18,7 @@ A Python implementation of the BGrid hierarchical coordinate system that divides
 
 ### From Source
 ```bash
-git clone <repository-url>
+git clone https://github.com/bgrid-maps/bgrid-python
 cd bgrid-python
 pip install -e .
 ```
@@ -171,14 +171,6 @@ For comprehensive usage examples, see [examples.py](examples.py):
 ```bash
 python examples.py
 ```
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Add tests for new functionality
-4. Ensure all tests pass
-5. Submit a pull request
 
 ## 📝 License
 
