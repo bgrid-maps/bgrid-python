@@ -36,3 +36,6 @@ htmlcov/
 
 # Logs
 *.log
+
+# Local publish scripts (do not commit)
+scripts/
